@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aswin's Money Manager</title>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+body { background-color: #e5e7eb; }
+.dark { background-color: #000 !important; color: white; }
+.dark .bg-white { background-color: #1f2937 !important; }
+.dark .bg-gray-200 { background-color: #374151 !important; }
+.page { display: none; }
+.active { display: block; }
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="flex justify-between p-3 bg-blue-600 text-white">
+<button onclick="location.reload()">🔄</button>
+<h1 class="font-bold">Aswin's Money Manager</h1>
+<div class="flex gap-2">
+<button onclick="exportPDF()">📄</button>
+<button onclick="toggleDark()">🌙</button>
+</div>
+</div>
+
+<!-- NAV -->
+<div class="flex justify-around bg-gray-300 p-2 text-sm">
+<button onclick="showPage('dashboard')">Dashboard</button>
+<button onclick="showPage('log')">Log</button>
+<button onclick="showPage('clients')">Clients</button>
+<button onclick="showPage('calendar')">Calendar</button>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="page active p-3">
+
+<div class="grid grid-cols-2 gap-2 mb-3">
+<div class="bg-white p-2 rounded">Monthly Services: <span id="monthCount">0</span></div>
+<div class="bg-white p-2 rounded">Weekly Services: <span id="weekCount">0</span></div>
+<div class="bg-white p-2 rounded">Money Received: $<span id="received">0</span></div>
+<div class="bg-white p-2 rounded">Pending: $<span id="pending">0</span></div>
+<div class="bg-white p-2 rounded">Monthly Revenue: $<span id="monthlyRevenue">0</span></div>
+<div class="bg-white p-2 rounded">Expenses: $<span id="expenses">0</span></div>
+</div>
+
+<div class="bg-white p-3 rounded mb-3">
+<input id="name" placeholder="Customer Name" class="border p-1 w-full mb-2">
+<input type="date" id="date" class="border p-1 w-full mb-2">
+<input type="time" id="time" class="border p-1 w-full mb-2">
+<button onclick="addService()" class="bg-blue-500 text-white px-3 py-1 rounded">Add Service</button>
+</div>
+
+<button onclick="addExpense()" class="bg-yellow-500 text-white p-2 rounded w-full mb-2">Add Expense</button>
+
+<div class="flex gap-2">
+<button onclick="exportExcel()" class="bg-green-500 text-white p-2 rounded w-full">Export Excel</button>
+<button onclick="exportPDF()" class="bg-red-500 text-white p-2 rounded w-full">Export PDF</button>
+</div>
+
+</div>
+
+<!-- LOG PAGE -->
+<div id="log" class="page p-3">
+<h2 class="font-bold mb-2">Log History</h2>
+<button onclick="exportPDF()" class="bg-red-500 text-white px-2 py-1 mb-2">Download PDF</button>
+<div id="logList"></div>
+</div>
+
+<!-- CLIENT PAGE -->
+<div id="clients" class="page p-3">
+<h2 class="font-bold mb-2">Clients</h2>
+<button onclick="exportPDF()" class="bg-red-500 text-white px-2 py-1 mb-2">Download PDF</button>
+<div id="clientList"></div>
+</div>
+
+<!-- CALENDAR -->
+<div id="calendar" class="page p-3">
+<input type="date" id="calDate" onchange="showCalendarLogs()">
+<button onclick="exportPDF()" class="bg-red-500 text-white px-2 py-1 mt-2">Download PDF</button>
+<div id="calLogs"></div>
+</div>
+
+<script>
+
+let logs = JSON.parse(localStorage.getItem("logs")) || [];
+
+function save(){
+localStorage.setItem("logs", JSON.stringify(logs));
+updateStats();
+renderLogs();
+renderClients();
+}
+
+function showPage(id){
+document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+}
+
+function toggleDark(){
+document.body.classList.toggle("dark");
+}
+
+function formatDate(d){
+return new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+}
+
+function formatTime(t){
+let [h,m]=t.split(":");
+h=Number(h);
+let ampm=h>=12?"PM":"AM";
+h=h%12||12;
+return `${h}:${m} ${ampm}`;
+}
+
+/* ADD SERVICE */
+function addService(){
+let name=document.getElementById("name").value;
+let date=document.getElementById("date").value;
+let time=document.getElementById("time").value;
+
+if(!name||!date||!time) return alert("Fill all fields");
+
+logs.push({type:"service",name,date,time,cost:15,paid:false});
+save();
+}
+
+/* ADD EXPENSE */
+function addExpense(){
+let amt=prompt("Expense amount");
+if(!amt||isNaN(amt)) return;
+
+logs.push({type:"expense",amount:Number(amt),date:new Date().toISOString().split('T')[0],time:"00:00"});
+save();
+}
+
+/* EDIT EXPENSE */
+function editExpense(i){
+let amt=prompt("Edit amount",logs[i].amount);
+if(!amt||isNaN(amt)) return;
+logs[i].amount=Number(amt);
+save();
+}
+
+/* STATS */
+function updateStats(){
+let received=0,pending=0,expenseTotal=0;
+
+logs.forEach(l=>{
+if(l.type==="service"){
+if(l.paid) received+=l.cost;
+else pending+=l.cost;
+}
+if(l.type==="expense"){
+expenseTotal+=l.amount;
+}
+});
+
+document.getElementById("received").innerText=received;
+document.getElementById("pending").innerText=pending;
+document.getElementById("expenses").innerText=expenseTotal;
+}
+
+/* SORT */
+function sortLogs(list){
+return list.sort((a,b)=> new Date(b.date+" "+b.time)-new Date(a.date+" "+a.time));
+}
+
+/* RENDER LOG */
+function renderLogs(){
+let div=document.getElementById("logList");
+div.innerHTML="";
+
+let sorted=sortLogs([...logs]);
+
+sorted.forEach(l=>{
+let i=logs.indexOf(l);
+
+if(l.type==="service"){
+div.innerHTML+=`<div class="bg-white p-2 mt-2 rounded">${l.name} - ${formatDate(l.date)} ${formatTime(l.time)}</div>`;
+}else{
+div.innerHTML+=`<div class="bg-yellow-200 p-2 mt-2 rounded">
+Expense: $${l.amount}
+<div class="flex gap-2 mt-1">
+<button onclick="editExpense(${i})" class="bg-blue-500 text-white px-2">Edit</button>
+<button onclick="deleteLog(${i})" class="bg-red-500 text-white px-2">Delete</button>
+</div></div>`;
+}
+});
+}
+
+function deleteLog(i){
+logs.splice(i,1);
+save();
+}
+
+/* CLIENTS */
+function renderClients(){
+let div=document.getElementById("clientList");
+div.innerHTML="";
+let map={};
+
+logs.forEach(l=>{
+if(l.type!=="service") return;
+if(!map[l.name]) map[l.name]=0;
+if(!l.paid) map[l.name]+=l.cost;
+});
+
+Object.keys(map).forEach(name=>{
+div.innerHTML+=`<div onclick="openClient('${name}')" class="bg-white p-2 mt-2 rounded flex justify-between">
+<span>${name}</span><span>$${map[name]}</span></div>`;
+});
+}
+
+function openClient(name){
+let data=logs.filter(l=>l.name===name);
+
+let html=`<button onclick="renderClients()" class="bg-gray-500 text-white px-2">Back</button>
+<button onclick="exportPDF()" class="bg-red-500 text-white px-2 ml-2">PDF</button>`;
+
+data.forEach(l=>{
+html+=`<div>${formatDate(l.date)} ${formatTime(l.time)}</div>`;
+});
+
+document.getElementById("clientList").innerHTML=html;
+}
+
+/* CALENDAR SORT FIX */
+function showCalendarLogs(){
+let date=document.getElementById("calDate").value;
+
+let list=logs
+.filter(l=>l.date===date && l.type==="service")
+.sort((a,b)=>{
+let timeDiff=new Date("1970-01-01 "+a.time)-new Date("1970-01-01 "+b.time);
+if(timeDiff!==0) return timeDiff;
+return a.name.localeCompare(b.name);
+});
+
+let div=document.getElementById("calLogs");
+div.innerHTML="";
+
+list.forEach(l=>{
+div.innerHTML+=`<div class="bg-white p-2 mt-2 rounded">${l.name} - ${formatTime(l.time)}</div>`;
+});
+}
+
+/* EXPORT */
+function exportExcel(){
+let csv="Name,Date,Time,Type\n";
+logs.forEach(l=>{
+csv+=`${l.name||"Expense"},${l.date},${l.time},${l.type}\n`;
+});
+let blob=new Blob([csv]);
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="logs.csv";
+a.click();
+}
+
+function exportPDF(){
+window.print();
+}
+
+updateStats();
+renderLogs();
+renderClients();
+
+</script>
+
+</body>
+</html>
